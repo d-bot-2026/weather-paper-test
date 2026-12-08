@@ -191,9 +191,10 @@ def settle():
 
 def report():
     res = {r["ticker"]: r["result"] for r in read(RES)}
-    snaps = [s for s in read(SNAP) if s["ticker"] in res]
+    # 偏差修正還在暖機（樣本不足 7 天、用預設值）的快照不計入評估
+    snaps = [s for s in read(SNAP) if s["ticker"] in res and float(s["bias"]) != DEFAULT_BIAS]
     if not snaps:
-        print("還沒有已結算的資料")
+        print(f"還沒有可評估的資料（已結算 {len(res)} 筆，偏差修正需先累積 7 天）")
         return
     # 每個合約、每個提前天數只取最後一次快照，避免重複計算
     last = {}
