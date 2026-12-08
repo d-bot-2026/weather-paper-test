@@ -1,0 +1,25 @@
+name: weather-paper-test
+on:
+  schedule:
+    - cron: "0 13 * * *"   # 美東早上 8 點：當天合約
+    - cron: "0 23 * * *"   # 美東傍晚 6 點：隔天合約
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - run: python paper_test.py settle
+      - run: python paper_test.py snapshot
+      - run: python paper_test.py report | tee report.txt
+      - run: |
+          git config user.name "paper-test-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data report.txt
+          git commit -m "daily snapshot $(date -u +%F_%H%M)" || true
+          git push
