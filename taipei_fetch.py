@@ -71,7 +71,10 @@ def fetch_trades(markets):
     for mk in markets:
         by_date.setdefault(mk[0], []).append(mk[3])
     n = 0
-    with open(os.path.join(OUT, "trades.jsonl"), "w") as f:
+    keep = ["proxy_wallet", "side", "token_id", "condition_id", "size", "price", "timestamp", "outcome"]
+    with open(os.path.join(OUT, "trades.csv"), "w", newline="") as fh:
+        f = csv.writer(fh)
+        f.writerow(["date"] + keep)
         for date, cids in by_date.items():
             cursor, first = None, True
             for _ in range(200):
@@ -87,13 +90,12 @@ def fetch_trades(markets):
                     print("trade keys:", list(rows[0].keys()), flush=True)
                     print("sample:", json.dumps(rows[0])[:600], flush=True)
                 for t in rows:
-                    t["_date"] = date
-                    f.write(json.dumps(t) + "\n")
+                    f.writerow([date] + [t.get(k) for k in keep])
                     n += 1
                 cursor = (js.get("pagination") or {}).get("next_cursor") if isinstance(js, dict) else None
                 if not cursor:
                     break
-    print("trades.jsonl", n, "rows", flush=True)
+    print("trades.csv", n, "rows", flush=True)
 
 
 def fetch_prices(markets):
