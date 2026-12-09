@@ -2,20 +2,20 @@ name: ipo-fetch
 on:
   push:
     branches: [claude/project-thread-7mkna0]
-    paths: [ipo/fetch.py, .github/workflows/ipo.yml]
+    paths: [ipo/fetch_raw.py]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install requests yfinance
-      - run: python ipo/fetch.py
+      - run: python ipo/fetch_raw.py
       - run: |
           git config user.name "paper-test-bot"
           git config user.email "actions@users.noreply.github.com"
