@@ -6,7 +6,18 @@ def roc(s):
 def num(s):
     try: return float(str(s).replace(",", ""))
     except ValueError: return None
-P = json.load(open(D + "prices.json"))
+RAW = json.load(open(D + "raw_prices.json"))
+def raw_bars(typ, code, d0):
+    mk = "otc" if "櫃" in typ else "twse"; m1 = d0.replace(day=1); m2 = (m1 + dt.timedelta(days=32)).replace(day=1)
+    bars = []
+    for m in (m1, m2):
+        c = RAW.get(f"{mk}|{code}|{m}")
+        if not c or not c["fields"]: continue
+        f = c["fields"]; io = next(i for i, x in enumerate(f) if "開盤" in x); ic = next(i for i, x in enumerate(f) if "收盤" in x)
+        for row in c["data"]:
+            o, cl = num(row[io]), num(row[ic])
+            if o and cl: bars.append([str(roc(row[0].replace(" ", "").replace("＊", ""))), o, cl])
+    return sorted(bars)
 recs = []; bad = []
 for y in range(2020, 2027):
     for r in json.load(open(f"{D}publicForm_{y}.json"))["data"]:
@@ -14,14 +25,10 @@ for y in range(2020, 2027):
         if "公債" in typ or r[17].strip(): continue
         rate, price, sh = num(r[16]), num(r[10]) or num(r[9]), num(r[13])
         if not rate or not price or not sh: continue
-        d0 = roc(r[11]); key = f"{r[3].strip()}|{d0}"
-        if key not in P: continue
-        bars = [b for b in P[key]["bars"] if b[0] >= str(d0)]
-        pre = [b for b in P[key]["bars"] if b[0] < str(d0)]
+        d0 = roc(r[11]); allb = raw_bars(typ, r[3].strip(), d0)
+        bars = [b for b in allb if b[0] >= str(d0)]
+        pre = [b for b in allb if b[0] < str(d0)]
         if len(bars) < 5: continue
-        def clean(x): return abs(x*100-round(x*100))<1e-6
-        if not all(clean(b[1]) and clean(b[2]) for b in bars[:5]) or bars[0][1] > price*6:
-            bad.append(f"{r[2]} {typ} 承銷{price} 首日開{bars[0][1]:.2f}"); continue
         ipo = "初上" in typ or "轉列" in typ
         recs.append(dict(code=r[3], name=r[2], typ="IPO" if ipo else "增資", draw=roc(r[1]), d0=d0, rate=rate/100,
                          px=price, sh=sh, n=num(r[15]), open1=bars[0][1], close1=bars[0][2], close5=bars[4][2],
@@ -32,7 +39,6 @@ out = []
 pr = lambda *a: out.append(" ".join(str(x) for x in a))
 for k in ["open1", "close1", "close5"]:
     for r in recs: r["ev_" + k] = r["rate"] * pnl(r[k], r["px"], r["sh"]) - 20
-pr(f"排除疑似還原權值/錯價 {len(bad)} 檔，例：" + "；".join(bad[:5]))
 pr(f"樣本 {len(recs)} 檔（2020-01 ~ 2026-12，排除公債、取消抽籤、無股價）")
 for grp in ["全部", "IPO", "增資"]:
     R = [r for r in recs if grp == "全部" or r["typ"] == grp]
@@ -81,3 +87,8 @@ for y in sorted(by):
     sims.sort(); q = lambda p: sims[int(p*len(sims))]
     pr(f"{y}: 中位 {q(.5):+,.0f}  P10 {q(.1):+,.0f}  P90 {q(.9):+,.0f}  虧損機率 {sum(x<0 for x in sims)/len(sims):.0%}")
 open("ipo/report.txt", "w").write("\n".join(out)); print("\n".join(out[-8:]))
+pr("\n== 資金上限：單筆申購金額 ≤ X 才申購（首日開盤賣，2021~2026 平均每年）")
+for cap in [100000, 200000, 500000, 10**9]:
+    R = [r for r in recs if r["px"] * r["sh"] <= cap and r["draw"].year >= 2021]
+    pr(f"≤{cap:,}: {len(R)/6:.0f} 檔/年, 期望值 {sum(r['ev_open1'] for r in R)/6:+,.0f} 元/年")
+open("ipo/report.txt", "w").write("\n".join(out)); print("\n".join(out[-5:]))

@@ -17,10 +17,11 @@ for y in range(2020, 2027):
         for m in (m1, m2):
             if m <= dt.date.today(): todo.add((mk, r[3].strip(), str(m)))
 print("requests:", len(todo), "cached:", len(cache))
-n = 0
+n = 0; T0 = time.time()
 for mk, code, m in sorted(todo):
     k = f"{mk}|{code}|{m}"
     if k in cache: continue
+    if time.time() - T0 > 40*60: print("time budget reached"); break
     d = dt.date.fromisoformat(m)
     if mk == "twse":
         url = f"https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date={d:%Y%m%d}&stockNo={code}&response=json"
@@ -28,9 +29,9 @@ for mk, code, m in sorted(todo):
         url = f"https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock?code={code}&date={d:%Y/%m/%d}&response=json"
     for t in range(3):
         try:
-            j = requests.get(url, headers=H, timeout=30).json(); break
+            j = requests.get(url, headers=H, timeout=15).json(); break
         except Exception as e:
-            print("ERR", k, e); time.sleep(10); j = None
+            print("ERR", k, e); time.sleep(3); j = None
     if j is None: continue
     if mk == "twse": rows, fields = j.get("data", []), j.get("fields")
     else:
