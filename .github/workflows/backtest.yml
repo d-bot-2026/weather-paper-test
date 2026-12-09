@@ -1,0 +1,24 @@
+name: backtest
+on:
+  workflow_dispatch:
+    inputs:
+      days: { description: "回測天數", default: "365" }
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - run: python backtest.py ${{ github.event.inputs.days }}
+      - run: |
+          git config user.name "paper-test-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git pull --rebase -q || true
+          git add backtest
+          git commit -m "backtest $(date -u +%F_%H%M)" || true
+          git push
