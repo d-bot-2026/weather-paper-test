@@ -27,7 +27,7 @@ def get(url, params=None, tries=3):
             if r.status_code == 200:
                 return r
             print("HTTP", r.status_code, r.url, r.text[:200], flush=True)
-            if r.status_code in (400, 404):
+            if r.status_code in (400, 404, 410):
                 return None
         except Exception as e:
             print("ERR", url, e, flush=True)
@@ -66,22 +66,34 @@ def fetch_markets(start, end):
 
 
 def fetch_trades(markets):
-    rows = []
+    """Data API v2：每個事件一次查全部區間（condition 可逗號分隔），cursor 分頁，原始列存 jsonl。"""
+    by_date = {}
     for mk in markets:
-        date, bucket, cid, yes_tok = mk[0], mk[2], mk[3], mk[4]
-        off = 0
-        while True:
-            r = get(f"{DAPI}/trades", {"market": cid, "limit": 500, "offset": off, "takerOnly": "true"})
-            js = r.json() if r else []
-            if not js:
-                break
-            for t in js:
-                rows.append([date, bucket, t.get("timestamp"), t.get("side"), t.get("outcome"),
-                             t.get("asset") == yes_tok, t.get("price"), t.get("size"), t.get("proxyWallet")])
-            if len(js) < 500 or off >= 9500:
-                break
-            off += 500
-    write("trades.csv", ["date", "bucket", "ts", "side", "outcome", "is_yes", "price", "size", "wallet"], rows)
+        by_date.setdefault(mk[0], []).append(mk[3])
+    n = 0
+    with open(os.path.join(OUT, "trades.jsonl"), "w") as f:
+        for date, cids in by_date.items():
+            cursor, first = None, True
+            for _ in range(200):
+                p = {"condition": ",".join(cids), "limit": 500}
+                if cursor:
+                    p["cursor"] = cursor
+                r = get(f"{DAPI}/v2/trades", p)
+                if not r:
+                    break
+                js = r.json()
+                rows = js.get("data", []) if isinstance(js, dict) else js
+                if n == 0 and rows:
+                    print("trade keys:", list(rows[0].keys()), flush=True)
+                    print("sample:", json.dumps(rows[0])[:600], flush=True)
+                for t in rows:
+                    t["_date"] = date
+                    f.write(json.dumps(t) + "\n")
+                    n += 1
+                cursor = (js.get("pagination") or {}).get("next_cursor") if isinstance(js, dict) else None
+                if not cursor:
+                    break
+    print("trades.jsonl", n, "rows", flush=True)
 
 
 def fetch_prices(markets):

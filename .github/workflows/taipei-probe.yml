@@ -13,5 +13,5 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install requests
       - run: |
-          time python taipei_fetch.py 2026-12-05 2026-12-07
+          time python taipei_fetch.py 2026-12-06 2026-12-07; head -c 1500 data/taipei/trades.jsonl
           for f in data/taipei/*.csv; do echo "== $f"; wc -l $f; head -4 $f | cut -c1-300; done

@@ -2,7 +2,7 @@ name: taipei-fetch
 on:
   push:
     branches: ["claude/**"]
-    paths: ["taipei_fetch.py", ".github/workflows/taipei-fetch.yml"]
+    paths: [".github/workflows/taipei-fetch.yml"]
   workflow_dispatch:
 permissions:
   contents: write
