@@ -121,7 +121,11 @@ def main():
         print("   不一致", x)
 
     # 2. 成交量：每日、依台北時段
-    tr = pd.read_csv(f"{D}/trades.csv")
+    tr = pd.read_csv(f"{D}/trades.csv", dtype={"token_id": str})
+    tr = tr.merge(mk[["condition_id", "bucket"]], on="condition_id", how="left")
+    tr["ts"] = tr["timestamp"]
+    tr["wallet"] = tr["proxy_wallet"]
+    tr["is_yes"] = tr["outcome"].str.lower() == "yes"
     tr["t"] = pd.to_datetime(tr["ts"], unit="s", utc=True).dt.tz_convert(TZ)
     tr["usd"] = tr["price"] * tr["size"]
     vol = tr.groupby("date")["usd"].sum()
