@@ -16,7 +16,9 @@ def num(s):
     try: return float(str(s).replace(",", "").strip())
     except ValueError: return None
 def roc(s):
-    a = re.findall(r"\d+", s); return f"{int(a[0])+1911}-{int(a[1]):02d}-{int(a[2]):02d}"
+    a = re.findall(r"\d+", s)
+    if len(a) < 3: return ""   # 官方表偶有空白日期
+    return f"{int(a[0])+1911}-{int(a[1]):02d}-{int(a[2]):02d}"
 def tbl(j, must):
     for t in ([j] + (j.get("tables") or [])) if j else []:
         f = [re.sub(r"<[^>]+>|\s", "", x) for x in (t.get("fields") or [])]
