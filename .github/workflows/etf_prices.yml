@@ -1,0 +1,24 @@
+name: etf-prices
+on:
+  push:
+    branches: [claude/project-thread-st29j4]
+    paths: [etf_rebalance/prices/fetch.py]
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [2021a, 2021b, 2022a, 2022b, 2023a, 2023b, 2024a, 2024b, 2025a, 2025b, 2026a, 2026b]
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - run: python3 -u etf_rebalance/prices/fetch.py ${{ matrix.half }} 2>&1 | tee etf_rebalance/prices/log_${{ matrix.half }}.txt
+      - run: |
+          git config user.name "paper-test-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add etf_rebalance/prices && git commit -m "etf prices ${{ matrix.half }}"
+          for i in $(seq 1 20); do git pull --rebase -q && git push && break; sleep $((RANDOM % 15 + 3)); done

@@ -1,23 +1,39 @@
-"""探測資料來源是否可用。"""
-import requests
-H = {"User-Agent": "Mozilla/5.0"}
-U = [
- "https://www.taiwanindex.com.tw/news", "https://taiwanindex.com.tw/announcements", "https://www.taiwanindex.com.tw/sitemap.xml", "https://www.taiwanindex.com.tw/",
- "https://api.cnyes.com/media/api/v1/search?q=ETF成分股調整&limit=20&page=1",
- "https://ess.api.cnyes.com/ess/api/v1/news/keyword?q=ETF成分股調整&limit=20&page=1",
- "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20240603&type=ALLBUT0999&response=json",
- "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date=20240603&selectType=ALL&response=json",
- "https://www.twse.com.tw/rwd/zh/fund/T86?date=20240603&selectType=ALLBUT0999&response=json",
- "https://www.twse.com.tw/rwd/zh/exRight/TWT49U?startDate=20240601&endDate=20240630&response=json",
- "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?date=2024/06/03&type=EW&response=json",
- "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate?date=2024/06/03&response=json",
- "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date=2024/06/03&response=json",
- "https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ?startDate=2024/06/01&endDate=2024/06/30&response=json",
- "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDividend&data_id=2330&start_date=2023-01-01",
- "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=2330&start_date=2024-06-01&end_date=2024-06-10",
-]
-for u in U:
-    try:
-        r = requests.get(u, headers=H, timeout=25)
-        print("\n###", u, r.status_code, len(r.text)); print(r.text[:1500])
-    except Exception as e: print("\n###", u, "ERR", repr(e)[:200])
+"""蒐集歷次換股新聞（鉅亨關鍵字搜尋＋內文）與臺灣指數公司公告頁結構。"""
+import json, os, re, time, html, requests
+from concurrent.futures import ThreadPoolExecutor
+D = os.path.dirname(os.path.abspath(__file__)); H = {"User-Agent": "Mozilla/5.0"}
+r = requests.get("https://www.taiwanindex.com.tw/news", headers=H, timeout=30).text
+print("TIP links:", sorted(set(re.findall(r'href="(/[^"]*)"', r)))[:120])
+print("TIP api:", sorted(set(re.findall(r'https?:[^"\'\s<>]{5,120}', r)))[:80])
+print("TIP js:", re.findall(r'src="([^"]+\.js)"', r))
+i = r.find("window.__NUXT__"); print("NUXT", r[i:i+6000])
+for js in re.findall(r'src="([^"]+\.js)"', r):
+    u = js if js.startswith("http") else "https://www.taiwanindex.com.tw" + js
+    try: t = requests.get(u, headers=H, timeout=30).text
+    except Exception as e: print(u, e); continue
+    print("JS", u, len(t), sorted(set(re.findall(r'["\'`](/?(?:api|v1)/[^"\'`\s]{2,90})', t)))[:60])
+Q = ["ETF成分股調整", "高股息ETF 換股", "00919 成分股", "00919 換股", "00878 成分股", "00878 換股", "0056 成分股", "0056 換股", "00713 成分股", "00929 成分股", "00929 換股", "00940 成分股", "00940 換股", "00915 成分股", "00918 成分股", "00939 成分股", "00900 成分股", "00934 成分股", "00936 成分股", "00944 成分股", "00946 成分股", "00713 換股", "00915 換股", "00918 換股", "00939 換股", "00900 換股", "00934 換股", "00936 換股", "00944 換股", "00946 換股", "高股息指數 成分股 定期審核", "臺灣指數公司 定期審核", "換股 小摩", "ETF 換股 預測"]
+L = {}
+def search(q):
+    out = []
+    for p in range(1, 16):
+        try: j = requests.get("https://ess.api.cnyes.com/ess/api/v1/news/keyword", params={"q": q, "limit": 20, "page": p}, headers=H, timeout=30).json()["data"]["items"]
+        except Exception as e: print(q, p, repr(e)[:100]); break
+        if not j: break
+        out += j; time.sleep(.2)
+    print(q, len(out)); return out
+with ThreadPoolExecutor(6) as ex:
+    for o in ex.map(search, Q):
+        for a in o: L[a["newsId"]] = (a["publishAt"], re.sub("<.*?>", "", a["title"]))
+K = re.compile("成分股|成份股|換股|審核|納入|剔除|刪除|入列")
+S = [k for k, v in L.items() if K.search(v[1])]; print("articles", len(L), "kept", len(S))
+def body(k):
+    for t in range(3):
+        try:
+            h = requests.get(f"https://news.cnyes.com/news/id/{k}", headers=H, timeout=30).text
+            m = re.search(r'<main.*?</main>', h, re.S) or re.search(r'<article.*?</article>', h, re.S)
+            x = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style).*?</\1>", "", m[0] if m else h, flags=re.S)))
+            return {"id": k, "t": L[k][0], "title": L[k][1], "text": re.sub(r"\s+", " ", x)[:6000]}
+        except Exception as e: time.sleep(2)
+with ThreadPoolExecutor(6) as ex: R = [x for x in ex.map(body, S) if x]
+R.sort(key=lambda x: x["t"]); json.dump(R, open(f"{D}/news.json", "w"), ensure_ascii=False, indent=0); print("saved", len(R))
