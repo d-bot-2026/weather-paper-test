@@ -39,7 +39,7 @@ print("\n逐日平均超額 D-10..D+10"); print(pd.DataFrame({"日": range(-10, 
 # ---- 可執行規則：日期當下已公開。股東常會日期早已公告→提前9日；除息官方預告約 5~7 個交易日前才出現→提前4日
 A = F[(F.cat == "股東常會") & (F.advv10 > 50) & (F.sb10 >= 50) & (F.sr10 >= 20)].assign(x=lambda d: d.ar10_0, raw=lambda d: d.r10_0, hold=9)
 B = F[(F.cat == "除息/除權") & (F.advv5 > 50) & (F.sb5 >= 50) & (F.sr5 >= 20)].assign(x=lambda d: d.ar5_0, raw=lambda d: d.r5_0, hold=4)
-R = pd.concat([A, B]).dropna(subset=["x"]).sort_values("D")
+R = pd.concat([A, B]).dropna(subset=["x"]).sort_values("D").reset_index(drop=True)
 show([{"組": n, **st(s.x, s.D), "raw淨": s.raw.mean() - COST} for n, s in (("股東會", A), ("除息", B), ("合計", R))] + [{"組": y, **(st(s.x, s.D) if len(s) >= 20 else {"n": len(s), "avg": s.x.mean()}), "raw淨": s.raw.mean() - COST} for y, s in R.groupby("yr")], "可執行規則（成交值>5000萬、券資比>=20%）")
 R["pnl_h"] = (R.x - COST) * 1000; R["pnl_r"] = (R.raw - COST) * 1000      # 每筆 10 萬
 Y = R.groupby("yr")[["pnl_h", "pnl_r"]].sum().round(0); Y["筆數"] = R.groupby("yr").size()
@@ -47,3 +47,13 @@ cal = np.sort(px.date.unique()); pos = pd.Series(0, index=cal)
 for e in R.itertuples():
     j = np.searchsorted(cal, np.datetime64(e.D)); pos.iloc[max(0, j - e.hold + 0):j + 1] += 1
 Y["最多同時持有"] = pos.groupby(pd.DatetimeIndex(pos.index).year).max(); print("\n每筆 10 萬，年損益（對沖大盤 / 不對沖）"); print(Y.to_string()); print(Y.mean().round(1).to_string())
+# ---- 資金有限：50 萬、最多 5 檔各 10 萬，同日優先挑券資比最高，隨機性用打散同分處理
+R["sr"] = np.where(R.hold == 9, R.sr10, R.sr5); R["j"] = np.searchsorted(cal, R.D.values); R["i0"] = R.j - R.hold
+free, take = [], []
+for i0, gp in R.groupby("i0"):
+    free = [x for x in free if x >= i0]                                    # 收盤賣出，隔日資金才可用
+    for e in gp.sort_values("sr", ascending=False).itertuples():
+        if len(free) < 5: free.append(e.j); take.append(e.Index)
+K = R.loc[take]; Z = K.groupby("yr")[["pnl_h", "pnl_r"]].sum().round(0); Z["筆數"] = K.groupby("yr").size()
+print("\n50 萬本金、最多 5 檔：年損益"); print(Z.to_string()); print(Z.mean().round(0).to_string()); print("每筆超額淨平均", (K.x.mean() - COST).round(2), "虧損年數(對沖/不對沖)", (Z.pnl_h < 0).sum(), (Z.pnl_r < 0).sum())
+show([{"市場": m, **st(s.x, s.D)} for m, s in R.assign(mk=R.code.map(px.groupby("code").mk.last())).groupby("mk")], "可執行規則：上市 vs 上櫃")

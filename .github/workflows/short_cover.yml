@@ -1,8 +1,6 @@
 name: short-cover-fetch
 on:
-  push:
-    branches: [claude/project-thread-vet8h3]
-    paths: [short_cover/fetch.py]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
