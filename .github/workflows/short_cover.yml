@@ -1,0 +1,19 @@
+name: short-cover-probe
+on:
+  push:
+    branches: [claude/project-thread-vet8h3]
+    paths: [short_cover/probe.py]
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - run: python3 short_cover/probe.py > short_cover/probe.txt 2>&1
+      - run: |
+          git config user.name "paper-test-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add short_cover && git commit -m "probe output" && git pull --rebase -q && git push
