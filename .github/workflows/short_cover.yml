@@ -1,19 +1,25 @@
-name: short-cover-probe
+name: short-cover-fetch
 on:
   push:
     branches: [claude/project-thread-vet8h3]
-    paths: [short_cover/probe.py]
+    paths: [short_cover/fetch.py]
 permissions:
   contents: write
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mk: [twse, otc]
+        yr: [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
     steps:
       - uses: actions/checkout@v4
-      - run: pip install requests
-      - run: python3 short_cover/probe.py > short_cover/probe.txt 2>&1
+      - run: pip install requests pandas pyarrow
+      - run: python3 short_cover/fetch.py ${{ matrix.mk }} ${{ matrix.yr }}
       - run: |
           git config user.name "paper-test-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add short_cover && git commit -m "probe output" && git pull --rebase -q && git push
+          git add short_cover/data && git commit -m "short cover data ${{ matrix.mk }} ${{ matrix.yr }}"
+          for i in $(seq 12); do git pull --rebase -q && git push && exit 0; sleep $((RANDOM % 10 + 2)); done; exit 1
