@@ -29,7 +29,7 @@ end = min(dt.date(yr, 12, 31), dt.date.today() - dt.timedelta(days=1))
 a, b = dt.date(yr, 1, 1), end
 # 事件與除權息
 if mk == "twse":
-    ev = get(T + f"marginTrading/BFI84U2?startDate={a:%Y%m%d}&endDate={yr}1231&response=json")
+    ev = get(T + f"marginTrading/BFI84U2?startDate={a:%Y%m%d}&endDate={b:%Y%m%d}&response=json")
     ex = get(T + f"exRight/TWT49U?startDate={a:%Y%m%d}&endDate={b:%Y%m%d}&response=json")
     f, d = tbl(ex, ["資料日期", "除權息參考價"])
     pd.DataFrame([(roc(r[0]), r[1].strip(), num(r[4]), r[6]) for r in d], columns=["date", "code", "ref", "kind"]).to_csv(OUT / f"ex_{mk}_{yr}.csv", index=False)
