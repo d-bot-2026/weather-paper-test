@@ -110,7 +110,7 @@ for c,x in E.groupby("code"):
             if ti[si<=a[0]].max(initial=-1)!=T:continue
             t=trade(p,*a,"可執行"+nm)
             if t:z[nm],z[nm+"m"]=t
-        z["tv"]=(p.c*p.vol).reindex(days[max(0,T-3):T+1]).fillna(0).mean()
+        z["tv"]=(p.c*p.vol).reindex(days[max(0,T-5):T-2]).fillna(0).mean()  # 只用到進場日為止
         live.append(z)
 L=pd.DataFrame(live);L["H3"]=np.nan;L["H3m"]=np.nan
 R=pd.DataFrame(rows);R.to_csv(D/"events.csv",index=False)
@@ -136,6 +136,16 @@ for t,q in(("之後又處置",V.redis),("真正出關",~V.redis),("撮合5分",V
 print("年度");[show("可執行/"+k,x) for k,x in L.groupby(L.date.str[:4])]
 for era,q in L[L.H1.notna()].groupby("era"):
     x=(q.H1-COST).sort_values();print("H1可執行",era,"分位1/5/25/75/95/99%",(x.quantile([.01,.05,.25,.75,.95,.99])*100).round(1).tolist(),"去掉最賺前1%%後均值%.2f%%"%(x[:-max(1,len(x)//100)].mean()*100))
+L.to_csv(D/"events_live.csv",index=False)
+print("\n== 資金模擬：每筆固定金額、日成交>500萬、成本同上；單位為「每筆金額」的倍數")
+q=L[L.H1.notna()&(L.tv>5e6)&(L.date>="2018")].copy();q["net"]=q.H1-COST
+for y,v in q.groupby(q.date.str[:4]):
+    mth=v.groupby(v.date.str[:7]).net.sum();cc=pd.Series(np.zeros(len(days)))
+    for t in v["T"]:cc.iloc[t-3:t+2]+=1
+    print(y,"筆數",len(v),"年損益%.1f倍"%v.net.sum(),"虧損月 %d/%d"%((mth<0).sum(),len(mth)),"最差月%.1f倍"%mth.min(),"同時持有最多",int(cc.max()),"持有日平均%.1f"%cc[cc>0].mean())
+eq=q.groupby("date").net.sum().cumsum();print("最大回撤%.1f倍"%(eq-eq.cummax()).min())
+for era,v in L[L.tv>5e6].groupby("era"):show("流動性篩選/"+era,v)
+for n,v in(("新制 "+m,L[L.date.str[:7]==m]) for m in("2026-08","2026-09","2026-10","2026-11","2026-12")):show(n,v)
 print("\n== 出關後放空（T+1 開盤賣空、T+5 收盤回補，另扣借券費0.1%；僅限有融券餘額且開盤不低於平盤）")
 for era,q in R.groupby("era"):
     ok2=[]
