@@ -1,19 +1,24 @@
-name: disposal-probe
+name: disposal-fetch
 on:
   push:
     branches: [claude/project-thread-j88mha]
-    paths: [disposal/probe.py]
+    paths: [disposal/fetch.py]
 permissions:
   contents: write
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mk: [twse, otc]
     steps:
       - uses: actions/checkout@v4
       - run: pip install requests
-      - run: python3 disposal/probe.py > disposal/probe.txt 2>&1
+      - run: python3 disposal/fetch.py ${{ matrix.mk }} | tee disposal/log_${{ matrix.mk }}.txt
       - run: |
           git config user.name "paper-test-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add disposal && git commit -m "disposal probe output" && git pull --rebase -q && git push
+          git add disposal && git commit -m "disposal data ${{ matrix.mk }}"
+          for i in $(seq 12); do git pull --rebase -q && git push && exit 0; sleep $((RANDOM % 10 + 2)); done; exit 1
