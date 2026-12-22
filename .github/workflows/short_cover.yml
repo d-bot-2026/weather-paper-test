@@ -1,6 +1,8 @@
 name: short-cover-fetch
 on:
-  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-vet8h3]
+    paths: [short_cover/fetch.py]
 permissions:
   contents: write
 jobs:
@@ -10,14 +12,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mk: [twse, otc]
-        yr: [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+        yr: [2018, 2019, 2020, 2022, 2023, 2024]
+        half: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - run: pip install requests pandas pyarrow
-      - run: python3 short_cover/fetch.py ${{ matrix.mk }} ${{ matrix.yr }}
+      - run: python3 short_cover/fetch.py otc ${{ matrix.yr }} ${{ matrix.half }}
       - run: |
           git config user.name "paper-test-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add short_cover/data && git commit -m "short cover data ${{ matrix.mk }} ${{ matrix.yr }}"
+          git add short_cover/data; git checkout -q -- . ; git commit -m "short cover data otc ${{ matrix.yr }}h${{ matrix.half }}"
           for i in $(seq 12); do git pull --rebase -q && git push && exit 0; sleep $((RANDOM % 10 + 2)); done; exit 1

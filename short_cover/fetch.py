@@ -1,4 +1,4 @@
-"""抓單一市場、單一年度的官方日線＋融資融券餘額＋停券歷史＋除權息參考價。用法: fetch.py twse|otc YYYY"""
+"""抓單一市場、單一年度的官方日線＋融資融券餘額＋停券歷史＋除權息參考價。用法: fetch.py twse|otc YYYY [1|2 上/下半年]"""
 import sys, re, time, datetime as dt, requests, pandas as pd, pathlib
 mk, yr = sys.argv[1], int(sys.argv[2])
 OUT = pathlib.Path(__file__).parent / "data"; OUT.mkdir(exist_ok=True)
@@ -27,6 +27,8 @@ def tbl(j, must):
 def ix(f, name): return next(i for i, x in enumerate(f) if x.startswith(name))
 end = min(dt.date(yr, 12, 31), dt.date.today() - dt.timedelta(days=1))
 a, b = dt.date(yr, 1, 1), end
+half = sys.argv[3] if len(sys.argv) > 3 else ""; tag = f"{yr}h{half}" if half else str(yr)
+lo = dt.date(yr, 7, 1) if half == "2" else a; hi = min(end, dt.date(yr, 6, 30)) if half == "1" else end
 # 事件與除權息
 if mk == "twse":
     ev = get(T + f"marginTrading/BFI84U2?startDate={a:%Y%m%d}&endDate={b:%Y%m%d}&response=json")
@@ -37,8 +39,8 @@ else:
     ev = get(O + f"margin/term?startDate={a:%Y/%m/%d}&endDate={yr}/12/31&response=json")
 f, d = tbl(ev, ["停券起日"]); print("events", len(d))
 pd.DataFrame([(r[0].strip(), r[1].strip(), roc(r[2]), roc(r[3]), r[4].strip()) for r in d], columns=["code", "name", "start", "end", "reason"]).to_csv(OUT / f"ev_{mk}_{yr}.csv", index=False)
-rows, miss, day, shown = [], [], a, False
-while day <= b:
+rows, miss, day, shown = [], [], lo, False
+while day <= hi:
     if day.weekday() < 5:
         if mk == "twse":
             jp = get(T + f"afterTrading/MI_INDEX?date={day:%Y%m%d}&type=ALLBUT0999&response=json")
@@ -70,6 +72,6 @@ while day <= b:
 df = pd.DataFrame(rows, columns=["date", "code", "o", "h", "l", "c", "chg", "vol", "nref", "mbal", "sprev", "sbal", "scover"])
 df["code"] = df.code.astype("category"); df["date"] = df.date.astype("category")
 for k in df.columns[2:]: df[k] = df[k].astype("float32")
-df.to_parquet(OUT / f"px_{mk}_{yr}.parquet", compression="zstd", index=False)
+df.to_parquet(OUT / f"px_{mk}_{tag}.parquet", compression="zstd", index=False)
 print("rows", len(df), "days", df.date.nunique(), "missing", miss)
-open(OUT / f"log_{mk}_{yr}.txt", "w").write(f"{len(df)} {df.date.nunique()} missing={miss}\n")
+open(OUT / f"log_{mk}_{tag}.txt", "w").write(f"{len(df)} {df.date.nunique()} missing={miss}\n")
